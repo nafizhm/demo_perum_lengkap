@@ -34,6 +34,9 @@ class AccBankController extends Controller
                 ->whereHas('wawancara.customer', function ($q) {
                     $q->where('stt_arsip', 0);
                 })
+                ->whereDoesntHave('wawancara.customer.akadDetail', function ($q) {
+                    $q->where('status', 2);
+                })
                 ->orderByDesc('id');
 
             return DataTables::of($data)

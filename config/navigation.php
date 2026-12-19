@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'hidden_routes' => [
+        'pengaturan-template.index',
+        'pengaturan-media.index',
+    ],
     'groups' => [
         'Beranda' => ['Dashboard', 10],
         'Dashboard' => ['Dashboard', 10],
@@ -24,6 +28,9 @@ return [
         'Pengaturan' => ['Pengaturan Sistem', 140],
     ],
     'routes' => [
+        'pengaturan-profil.index' => ['Profil Aplikasi', 10],
+        'list-penjualan.index' => ['Warna siteplan', 50],
+        'jenis-berkas.index' => ['Berkas Customer', 60],
         'beranda.index' => ['Dashboard', 10],
         'siteplan-penjualan.index' => ['Siteplan', 20],
         'marketing-offline.index' => ['Marketing', 10],

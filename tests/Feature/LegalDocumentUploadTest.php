@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class LegalDocumentUploadTest extends TestCase
@@ -96,6 +97,49 @@ class LegalDocumentUploadTest extends TestCase
         $this->postJson(route('pengajuan-berkas.kirim-bank', 1), $values)->assertOk();
         $this->assertDatabaseCount('wawancara', 1);
         $this->assertDatabaseHas('wawancara', ['id' => $id, 'status' => 1, 'tanggal_masuk_bank' => '2026-11-29']);
+    }
+
+    public function test_bank_receipt_upload_preview_replacement_and_permissions(): void
+    {
+        Storage::fake('local');
+        $this->prepareBankHandover();
+        $values = ['tanggal_penyerahan' => '2026-12-19', 'petugas_penerima' => 'Petugas', 'id_bank_kpr' => 1];
+        $saveUrl = route('pengajuan-berkas.kirim-bank', 1);
+        $previewUrl = route('pengajuan-berkas.tanda-terima', 1);
+        $this->get($previewUrl)->assertNotFound();
+        $this->postJson($saveUrl, $values + ['bukti_tanda_terima' => UploadedFile::fake()->image('bukti.png')])->assertOk();
+        $first = PersyaratanLegal::findOrFail(1)->bukti_tanda_terima;
+        Storage::disk('local')->assertExists($first);
+        $this->get($previewUrl)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->postJson($saveUrl, $values)->assertOk();
+        $this->assertSame($first, PersyaratanLegal::findOrFail(1)->bukti_tanda_terima);
+        $this->postJson($saveUrl, $values + ['bukti_tanda_terima' => UploadedFile::fake()->createWithContent('bukti.pdf', '%PDF-1.4 test')])->assertOk();
+        $second = PersyaratanLegal::findOrFail(1)->bukti_tanda_terima;
+        Storage::disk('local')->assertMissing($first);
+        Storage::disk('local')->assertExists($second);
+        $this->get($previewUrl)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->postJson($saveUrl, $values + ['bukti_tanda_terima' => UploadedFile::fake()->create('bad.exe', 1)])->assertUnprocessable()->assertJsonValidationErrors('bukti_tanda_terima');
+        $this->postJson($saveUrl, $values + ['bukti_tanda_terima' => UploadedFile::fake()->create('large.pdf', 10241, 'application/pdf')])->assertUnprocessable()->assertJsonValidationErrors('bukti_tanda_terima');
+        $this->assertSame($second, PersyaratanLegal::findOrFail(1)->bukti_tanda_terima);
+        DB::table('hak_akses')->update(['lihat' => 0]);
+        $this->get($previewUrl)->assertForbidden();
+        $this->postJson($saveUrl, $values + ['bukti_tanda_terima' => UploadedFile::fake()->image('blocked.png')])->assertForbidden();
+        $this->assertCount(1, Storage::disk('local')->allFiles('legal-bank-receipts'));
+        auth()->logout();
+        $this->get($previewUrl)->assertRedirect(route('login'));
+    }
+
+    public function test_bank_receipt_is_removed_when_transaction_fails(): void
+    {
+        Storage::fake('local');
+        $this->prepareBankHandover();
+        $this->mock(\App\Services\BankHandover::class)->shouldReceive('sync')->once()->andThrow(new \RuntimeException('Sync failed'));
+        $this->postJson(route('pengajuan-berkas.kirim-bank', 1), [
+            'tanggal_penyerahan' => '2026-12-19', 'petugas_penerima' => 'Petugas', 'id_bank_kpr' => 1,
+            'bukti_tanda_terima' => UploadedFile::fake()->image('bukti.png'),
+        ])->assertStatus(500);
+        $this->assertNull(PersyaratanLegal::findOrFail(1)->bukti_tanda_terima);
+        $this->assertCount(0, Storage::disk('local')->allFiles('legal-bank-receipts'));
     }
 
     public function test_bank_handover_validates_fields_and_permissions(): void

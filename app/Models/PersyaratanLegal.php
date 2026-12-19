@@ -18,6 +18,7 @@ class PersyaratanLegal extends Model
         'petugas_penerima',
         'id_bank_kpr',
         'catatan_bank',
+        'bukti_tanda_terima',
         'IPH',
         'SHGB',
         'SSP',

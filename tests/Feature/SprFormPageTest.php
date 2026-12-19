@@ -17,6 +17,7 @@ class SprFormPageTest extends TestCase
         foreach ([
             'customer' => ['nama_lengkap', 'nik'],
             'marketing_offline' => ['nama_marketing'],
+            'lokasi_kavling' => ['nama_kavling'],
             'konfigurasi' => [],
             'konfigurasi_media' => ['jenis_data', 'stt_aktif'],
             'menu' => ['route_name', 'id_parent', 'urutan', 'kategori'],
@@ -41,6 +42,7 @@ class SprFormPageTest extends TestCase
         });
         DB::table('customer')->insert(['id' => 1, 'nama_lengkap' => 'Pelanggan SPR', 'nik' => '123']);
         DB::table('marketing_offline')->insert(['id' => 1, 'nama_marketing' => 'Marketing SPR']);
+        DB::table('lokasi_kavling')->insert(['id' => 1, 'nama_kavling' => 'Green Anugerah Regency 3']);
         DB::table('menu')->insert(['id' => 1, 'route_name' => 'sppr.index']);
         DB::table('hak_akses')->insert(['id_user' => 1, 'id_menu' => 1, 'lihat' => 1, 'tambah' => 1, 'edit' => 1, 'hapus' => 1]);
         $user = new User;
@@ -70,12 +72,90 @@ class SprFormPageTest extends TestCase
             'no_telp' => '0812345', 'luas_bangunan' => 36, 'luas_tanah' => 60, 'blok' => 'A', 'no' => '1',
             'harga_jual' => 200000000, 'asumsi_plafon_kpr' => 150000000, 'biaya_surat_surat' => 0,
             'peningkatan_mutu' => 0, 'jumlah_booking_fee' => 1000000, 'cicilan_per_bulan' => 2000000,
+            'id_lokasi' => 1, 'type_luas_tanah' => '36 / 91 M²', 'tahun_pembangunan' => 2026,
+            'id_rumah' => 'KDI0410052025T001J114', 'uang_muka_user' => 4650000, 'sb_um' => 4000000,
         ];
         $this->postJson(route('sppr.store'), $payload)->assertOk()->assertJsonPath('status', 'success');
         $id = SPPR::firstOrFail()->id;
+         $this->get(route('sppr.cetak', $id))->assertOk()
+            ->assertSee('Green Anugerah Regency 3')->assertSee('36 / 91 M²')
+            ->assertSee('KDI0410052025T001J114')->assertSee('Empat Juta Enam Ratus Lima Puluh Ribu Rupiah')
+            ->assertSee('Kendari,')->assertSee('images/spr/logo-putra-anugerah.png');
         $payload['nama'] = 'Nama diperbarui';
         $this->putJson(route('sppr.update', $id), $payload)->assertOk();
         $this->assertDatabaseHas('sppr', ['id' => $id, 'nama' => 'Nama diperbarui', 'total_yang_harus_dibayar' => 5000000]);
+    }
+
+    public function test_customer_cannot_create_another_spr_until_existing_spr_is_deleted(): void
+    {
+        $data = [
+            'id_customer' => 1, 'nama' => 'Pelanggan SPR', 'alamat' => 'Alamat', 'no_telp' => '08123456789',
+            'luas_bangunan' => 36, 'luas_tanah' => 60, 'blok' => 'A', 'no' => '1',
+            'harga_jual' => 162000000, 'asumsi_plafon_kpr' => 150000000,
+            'biaya_surat_surat' => 0, 'peningkatan_mutu' => 0, 'jumlah_booking_fee' => 0, 'cicilan_per_bulan' => 0,
+        ];
+        $this->postJson(route('sppr.store'), $data)->assertOk();
+        $spr = SPPR::firstOrFail();
+        $this->get(route('sppr.create'))->assertOk()->assertViewHas('customerList', fn ($customers) => $customers->isEmpty());
+        $this->postJson(route('sppr.store'), $data)->assertUnprocessable()
+            ->assertJsonValidationErrors('id_customer');
+        $this->assertDatabaseCount('sppr', 1);
+        $this->get(route('sppr.edit', $spr->id))->assertOk()->assertSee('Pelanggan SPR');
+        $this->putJson(route('sppr.update', $spr->id), $data)->assertOk();
+        DB::table('customer')->insert(['id' => 2, 'nama_lengkap' => 'Customer lain']);
+        $other = SPPR::create(['id_customer' => 2, 'nama' => 'Customer lain']);
+        $this->putJson(route('sppr.update', $other->id), $data)->assertUnprocessable()
+            ->assertJsonValidationErrors('id_customer');
+        $this->deleteJson(route('sppr.destroy', $spr->id))->assertOk();
+        $this->get(route('sppr.create'))->assertOk()
+            ->assertViewHas('customerList', fn ($customers) => $customers->contains('id', 1));
+        $this->postJson(route('sppr.store'), $data)->assertOk();
+        $this->assertSame(1, SPPR::where('id_customer', 1)->count());
+    }
+
+    public function test_spr_can_save_with_empty_hidden_nik_after_migration(): void
+    {
+        Schema::table('sppr', fn (Blueprint $table) => $table->string('nik', 20)->nullable(false)->change());
+        $migration = require database_path('migrations/2026_12_18_000002_make_spr_nik_optional.php');
+        $migration->up();
+        $data = [
+            'id_customer' => 1, 'nama' => 'Pemesan tanpa NIK', 'alamat' => 'Alamat pemesan',
+            'nik' => '', 'no_telp' => '08123456789', 'luas_bangunan' => 0, 'luas_tanah' => 0,
+            'blok' => 'A1', 'no' => '05', 'harga_jual' => 162000000, 'asumsi_plafon_kpr' => 150000000,
+            'biaya_surat_surat' => 0, 'peningkatan_mutu' => 0, 'jumlah_booking_fee' => 0,
+            'cicilan_per_bulan' => 0, 'id_lokasi' => 1, 'type_luas_tanah' => '36 / 60 M2',
+            'tahun_pembangunan' => 2026, 'id_rumah' => '091231', 'uang_muka_user' => 4500000, 'sb_um' => 4000000,
+        ];
+        $this->postJson(route('sppr.store'), $data)->assertOk()->assertJsonPath('status', 'success');
+        $spr = SPPR::firstOrFail();
+        $this->assertNull($spr->nik);
+        $this->putJson(route('sppr.update', $spr->id), $data)->assertOk();
+        $this->assertDatabaseHas('sppr', ['id' => $spr->id, 'nik' => null, 'nama' => 'Pemesan tanpa NIK']);
+    }
+
+    public function test_word_uses_the_original_template_and_replaces_all_sample_values(): void
+    {
+        $spr = SPPR::create([
+            'nama' => 'Budi & Siti', 'alamat' => 'Jalan <Mawar>', 'no_telp' => '08123456789',
+            'id_lokasi' => 1, 'no_sppr' => '001/SPR-GAR3/XII/2026', 'blok' => 'J1', 'no' => '14',
+            'type_luas_tanah' => '36 / 91 M²', 'tahun_pembangunan' => 2026,
+            'id_rumah' => 'KDI0410052025T001J114', 'harga_jual' => 173000000,
+            'uang_muka_user' => 4650000, 'sb_um' => 4000000, 'asumsi_plafon_kpr' => 164350000,
+        ]);
+        $response = $this->get(route('sppr.word', $spr->id))->assertOk()->assertDownload('SPR-' . $spr->id . '.docx');
+        $path = $response->baseResponse->getFile()->getPathname();
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path));
+        $xml = $zip->getFromName('word/document.xml');
+        $this->assertNotFalse(simplexml_load_string($xml));
+        $this->assertStringContainsString('Budi &amp; Siti', $xml);
+        $this->assertStringContainsString('Empat Juta Enam Ratus Lima Puluh Ribu Rupiah', $xml);
+        $this->assertStringNotContainsString('${', $xml);
+        $this->assertStringNotContainsString('Anjas Rifaldi', $xml);
+        $this->assertStringNotContainsString('12 Desember 2026', $xml);
+        $this->assertNotFalse($zip->getFromName('word/header1.xml'));
+        $zip->close();
+        unlink($path);
     }
 
     public function test_listing_exposes_new_columns_with_percentage_placeholders(): void
@@ -118,6 +198,9 @@ class SprFormPageTest extends TestCase
         $spr = SPPR::firstOrFail();
         $this->assertNull($spr->id_customer);
         $this->assertEquals(1, $spr->id_booking);
+        $this->postJson(route('sppr.store'), $data)->assertUnprocessable()->assertJsonValidationErrors('id_booking');
+        $this->get(route('sppr.create', ['booking_id' => 1]))->assertSessionHasErrors('id_booking');
+        $this->assertDatabaseCount('sppr', 1);
         $this->putJson(route('sppr.update', $spr->id), $data)->assertOk();
         $this->assertDatabaseHas('pengajuan_hold', ['id' => 1, 'stt_reg' => 1]);
         $this->assertDatabaseCount('customer', 1);

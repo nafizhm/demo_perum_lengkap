@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Pengaturan\HakAksesController;
 use App\Models\Customer;
 use App\Models\MarketingOffline;
+use App\Models\LokasiKavling;
 use App\Models\SPPR;
 use App\Traits\LogAktivitasTrait;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpWord\TemplateProcessor;
 use Yajra\DataTables\Facades\DataTables;
 use Carbon\Carbon;
@@ -89,6 +91,11 @@ class SPPRController extends Controller
                 'alamat' => $booking->alamat_ktp ?: $booking->alamat_domisili,
                 'no_telp' => $booking->no_telp, 'pekerjaan' => $booking->pekerjaan,
                 'id_marketing' => $booking->id_marketing,
+                'id_lokasi' => $booking->id_lokasi,
+                'type_luas_tanah' => ($booking->kavling->tipe_bangunan ?? $booking->kavling->luas_bangunan ?? '') . ' / ' . ($booking->kavling->luas_tanah ?? '') . ' M²',
+                'tahun_pembangunan' => now()->year,
+                'id_rumah' => $booking->kavling->id_rumah_sikumbang ?? '',
+                'uang_muka_user' => $booking->dp_kpr ?? $booking->dp_cash_b ?? 0,
                 'luas_bangunan' => $booking->kavling->luas_bangunan ?? 0,
                 'luas_tanah' => $booking->kavling->luas_tanah ?? 0,
                 'blok' => $parts[0], 'no' => $parts[1] ?? '',
@@ -101,12 +108,17 @@ class SPPRController extends Controller
                 'asumsi_plafon_kpr' => 0,
             ];
         }
-        $customerList = Customer::orderBy('nama_lengkap')->get();
+        if ($bookingData) {
+            $this->ensureSprAvailable($bookingData['id_customer'], $bookingData['id_booking']);
+        }
+        $customerList = Customer::whereNotIn('id', SPPR::whereNotNull('id_customer')->select('id_customer'))->orderBy('nama_lengkap')->get();
+        $lokasiList = LokasiKavling::orderBy('nama_kavling')->get();
         $marketingList = MarketingOffline::orderBy('nama_marketing')->get();
-        $nextNoSppr = str_pad((SPPR::max('id') ?? 0) + 1, 3, '0', STR_PAD_LEFT);
+        $bulanRomawi = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI', 7 => 'VII', 8 => 'VIII', 9 => 'IX', 10 => 'X', 11 => 'XI', 12 => 'XII'];
+        $nextNoSppr = str_pad((SPPR::max('id') ?? 0) + 1, 3, '0', STR_PAD_LEFT) . '/SPR-GAR3/' . $bulanRomawi[now()->month] . '/' . now()->year;
         $sppr = null;
 
-        return view('admin.transaksi.sppr.form', compact('customerList', 'marketingList', 'nextNoSppr', 'sppr', 'bookingData'));
+        return view('admin.transaksi.sppr.form', compact('customerList', 'lokasiList', 'marketingList', 'nextNoSppr', 'sppr', 'bookingData'));
     }
 
     public function getCustomerDetail($id)
@@ -136,6 +148,9 @@ class SPPRController extends Controller
                     'no_telp' => $customer->no_telp,
                     'id_marketing' => $customer->id_marketing,
                     'nama_marketing' => $customer->marketing->nama_marketing ?? '',
+                    'id_lokasi' => $customer->id_lokasi,
+                    'type_luas_tanah' => ($customer->kavling->tipe_bangunan ?? $customer->kavling->luas_bangunan ?? '') . ' / ' . ($customer->kavling->luas_tanah ?? '') . ' M²',
+                    'id_rumah' => $customer->kavling->id_rumah_sikumbang ?? '',
                     'luas_bangunan' => $customer->kavling->luas_bangunan ?? 0,
                     'luas_tanah' => $customer->kavling->luas_tanah ?? 0,
                     'blok' => $blok,
@@ -146,6 +161,7 @@ class SPPRController extends Controller
                     'jumlah_booking_fee' => $bookingFee,
                     'pekerjaan' => $customer->pekerjaan ?? '',
                     'agama' => $customer->agama ?? '',
+                    'sb_um' => $customer->sbum ?? 0,
                 ],
             ]);
         } catch (\Exception $e) {
@@ -161,7 +177,7 @@ class SPPRController extends Controller
             'no_sppr' => 'nullable',
             'nama' => 'required',
             'alamat' => 'required',
-            'nik' => 'required',
+            'nik' => 'nullable|string',
             'no_telp' => 'required',
             'luas_bangunan' => 'required|numeric',
             'luas_tanah' => 'required|numeric',
@@ -197,6 +213,12 @@ class SPPRController extends Controller
             'nominal_biaya_buka_tabungan' => 'nullable|numeric',
             'keterangan_tabungan' => 'nullable',
             'keterangan_shm' => 'nullable',
+            'type_luas_tanah' => 'nullable|string|max:100',
+            'id_lokasi' => 'nullable|integer|exists:lokasi_kavling,id',
+            'tahun_pembangunan' => 'nullable|integer|min:1900|max:2200',
+            'id_rumah' => 'nullable|string|max:100',
+            'uang_muka_user' => 'nullable|numeric',
+            'sb_um' => 'nullable|numeric',
         ], [
             'id_customer.required' => 'Customer wajib dipilih.',
             'nama.required' => 'Nama wajib diisi.',
@@ -215,54 +237,63 @@ class SPPRController extends Controller
             'cicilan_per_bulan.required' => 'Cicilan per Bulan wajib diisi.',
         ]);
 
-        $total = $this->hitungTotal($request);
-
-        $sppr = SPPR::create([
-            'id_booking' => $request->id_booking,
-            'id_customer' => $request->id_customer,
-            'no_sppr' => $request->no_sppr,
-            'nama' => $request->nama,
-            'alamat' => $request->alamat,
-            'nik' => $request->nik,
-            'no_telp' => $request->no_telp,
-            'luas_bangunan' => $request->luas_bangunan,
-            'luas_tanah' => $request->luas_tanah,
-            'blok' => $request->blok,
-            'no' => $request->no,
-            'harga_jual' => $request->harga_jual,
-            'asumsi_plafon_kpr' => $request->asumsi_plafon_kpr,
-            'biaya_surat_surat' => $request->biaya_surat_surat,
-            'peningkatan_mutu' => $request->peningkatan_mutu,
-            'biaya_kelebihan_tanah' => $request->biaya_kelebihan_tanah,
-            'biaya_sudut' => $request->biaya_sudut,
-            'biaya_lain_lain' => $request->biaya_lain_lain,
-            'total_yang_harus_dibayar' => $total,
-            'jumlah_booking_fee' => $request->jumlah_booking_fee,
-            'cicilan_per_bulan' => $request->cicilan_per_bulan,
-            'id_marketing' => $request->id_marketing,
-            'penandatangan' => $request->penandatangan,
-            'keterangan' => $request->keterangan,
-            'agama' => $request->agama,
-            'pekerjaan' => $request->pekerjaan,
-            'promo' => $request->promo,
-            'perubahan_posisi' => $request->perubahan_posisi,
-            'keterangan_booking' => $request->keterangan_booking,
-            'nominal_dp' => $request->nominal_dp,
-            'keterangan_dp' => $request->keterangan_dp,
-            'nominal_biaya_posisi_unit' => $request->nominal_biaya_posisi_unit,
-            'keterangan_posisi_unit' => $request->keterangan_posisi_unit,
-            'nominal_biaya_kpr' => $request->nominal_biaya_kpr,
-            'keterangan_kpr' => $request->keterangan_kpr,
-            'nominal_blokir_angsuran' => $request->nominal_blokir_angsuran,
-            'keterangan_blokir_angsuran' => $request->keterangan_blokir_angsuran,
-            'nominal_biaya_materai' => $request->nominal_biaya_materai,
-            'keterangan_materai' => $request->keterangan_materai,
-            'nominal_biaya_buka_tabungan' => $request->nominal_biaya_buka_tabungan,
-            'keterangan_tabungan' => $request->keterangan_tabungan,
-            'keterangan_shm' => $request->keterangan_shm,
-        ]);
-
-        $this->logCreate('SPPR', $sppr->id);
+        DB::transaction(function () use ($request) {
+            $this->ensureSprAvailable($request->id_customer, $request->id_booking, lock: true);
+            $total = $this->hitungTotal($request);
+    
+            $sppr = SPPR::create([
+                'id_booking' => $request->id_booking,
+                'id_customer' => $request->id_customer,
+                'no_sppr' => $request->no_sppr,
+                'nama' => $request->nama,
+                'alamat' => $request->alamat,
+                'nik' => $request->nik,
+                'no_telp' => $request->no_telp,
+                'luas_bangunan' => $request->luas_bangunan,
+                'luas_tanah' => $request->luas_tanah,
+                'blok' => $request->blok,
+                'no' => $request->no,
+                'harga_jual' => $request->harga_jual,
+                'asumsi_plafon_kpr' => $request->asumsi_plafon_kpr,
+                'biaya_surat_surat' => $request->biaya_surat_surat,
+                'peningkatan_mutu' => $request->peningkatan_mutu,
+                'biaya_kelebihan_tanah' => $request->biaya_kelebihan_tanah,
+                'biaya_sudut' => $request->biaya_sudut,
+                'biaya_lain_lain' => $request->biaya_lain_lain,
+                'total_yang_harus_dibayar' => $total,
+                'jumlah_booking_fee' => $request->jumlah_booking_fee,
+                'cicilan_per_bulan' => $request->cicilan_per_bulan,
+                'id_marketing' => $request->id_marketing,
+                'penandatangan' => $request->penandatangan,
+                'keterangan' => $request->keterangan,
+                'agama' => $request->agama,
+                'pekerjaan' => $request->pekerjaan,
+                'promo' => $request->promo,
+                'perubahan_posisi' => $request->perubahan_posisi,
+                'keterangan_booking' => $request->keterangan_booking,
+                'nominal_dp' => $request->nominal_dp,
+                'keterangan_dp' => $request->keterangan_dp,
+                'nominal_biaya_posisi_unit' => $request->nominal_biaya_posisi_unit,
+                'keterangan_posisi_unit' => $request->keterangan_posisi_unit,
+                'nominal_biaya_kpr' => $request->nominal_biaya_kpr,
+                'keterangan_kpr' => $request->keterangan_kpr,
+                'nominal_blokir_angsuran' => $request->nominal_blokir_angsuran,
+                'keterangan_blokir_angsuran' => $request->keterangan_blokir_angsuran,
+                'nominal_biaya_materai' => $request->nominal_biaya_materai,
+                'keterangan_materai' => $request->keterangan_materai,
+                'nominal_biaya_buka_tabungan' => $request->nominal_biaya_buka_tabungan,
+                'keterangan_tabungan' => $request->keterangan_tabungan,
+                'keterangan_shm' => $request->keterangan_shm,
+                'type_luas_tanah' => $request->type_luas_tanah,
+                'id_lokasi' => $request->id_lokasi,
+                'tahun_pembangunan' => $request->tahun_pembangunan,
+                'id_rumah' => $request->id_rumah,
+                'uang_muka_user' => $request->uang_muka_user,
+                'sb_um' => $request->sb_um,
+            ]);
+    
+            $this->logCreate('SPPR', $sppr->id);
+        });
 
         return response()->json(['status' => 'success']);
     }
@@ -271,10 +302,11 @@ class SPPRController extends Controller
     {
         $sppr = SPPR::with('customer')->findOrFail($id);
         $customerList = Customer::orderBy('nama_lengkap')->get();
+        $lokasiList = LokasiKavling::orderBy('nama_kavling')->get();
         $marketingList = MarketingOffline::orderBy('nama_marketing')->get();
         $nextNoSppr = $sppr->no_sppr;
 
-        return view('admin.transaksi.sppr.form', compact('customerList', 'marketingList', 'nextNoSppr', 'sppr'));
+        return view('admin.transaksi.sppr.form', compact('customerList', 'lokasiList', 'marketingList', 'nextNoSppr', 'sppr'));
     }
 
     public function update(Request $request, $id)
@@ -286,7 +318,7 @@ class SPPRController extends Controller
             'no_sppr' => 'nullable',
             'nama' => 'required',
             'alamat' => 'required',
-            'nik' => 'required',
+            'nik' => 'nullable|string',
             'no_telp' => 'required',
             'luas_bangunan' => 'required|numeric',
             'luas_tanah' => 'required|numeric',
@@ -322,55 +354,70 @@ class SPPRController extends Controller
             'nominal_biaya_buka_tabungan' => 'nullable|numeric',
             'keterangan_tabungan' => 'nullable',
             'keterangan_shm' => 'nullable',
+            'type_luas_tanah' => 'nullable|string|max:100',
+            'id_lokasi' => 'nullable|integer|exists:lokasi_kavling,id',
+            'tahun_pembangunan' => 'nullable|integer|min:1900|max:2200',
+            'id_rumah' => 'nullable|string|max:100',
+            'uang_muka_user' => 'nullable|numeric',
+            'sb_um' => 'nullable|numeric',
         ]);
 
-        $total = $this->hitungTotal($request);
-
-        $sppr->update([
-            'id_customer' => $request->id_customer,
-            'no_sppr' => $request->no_sppr,
-            'nama' => $request->nama,
-            'alamat' => $request->alamat,
-            'nik' => $request->nik,
-            'no_telp' => $request->no_telp,
-            'luas_bangunan' => $request->luas_bangunan,
-            'luas_tanah' => $request->luas_tanah,
-            'blok' => $request->blok,
-            'no' => $request->no,
-            'harga_jual' => $request->harga_jual,
-            'asumsi_plafon_kpr' => $request->asumsi_plafon_kpr,
-            'biaya_surat_surat' => $request->biaya_surat_surat,
-            'peningkatan_mutu' => $request->peningkatan_mutu,
-            'biaya_kelebihan_tanah' => $request->biaya_kelebihan_tanah,
-            'biaya_sudut' => $request->biaya_sudut,
-            'biaya_lain_lain' => $request->biaya_lain_lain,
-            'total_yang_harus_dibayar' => $total,
-            'jumlah_booking_fee' => $request->jumlah_booking_fee,
-            'cicilan_per_bulan' => $request->cicilan_per_bulan,
-            'id_marketing' => $request->id_marketing,
-            'penandatangan' => $request->penandatangan,
-            'keterangan' => $request->keterangan,
-            'agama' => $request->agama,
-            'pekerjaan' => $request->pekerjaan,
-            'promo' => $request->promo,
-            'perubahan_posisi' => $request->perubahan_posisi,
-            'keterangan_booking' => $request->keterangan_booking,
-            'nominal_dp' => $request->nominal_dp,
-            'keterangan_dp' => $request->keterangan_dp,
-            'nominal_biaya_posisi_unit' => $request->nominal_biaya_posisi_unit,
-            'keterangan_posisi_unit' => $request->keterangan_posisi_unit,
-            'nominal_biaya_kpr' => $request->nominal_biaya_kpr,
-            'keterangan_kpr' => $request->keterangan_kpr,
-            'nominal_blokir_angsuran' => $request->nominal_blokir_angsuran,
-            'keterangan_blokir_angsuran' => $request->keterangan_blokir_angsuran,
-            'nominal_biaya_materai' => $request->nominal_biaya_materai,
-            'keterangan_materai' => $request->keterangan_materai,
-            'nominal_biaya_buka_tabungan' => $request->nominal_biaya_buka_tabungan,
-            'keterangan_tabungan' => $request->keterangan_tabungan,
-            'keterangan_shm' => $request->keterangan_shm,
-        ]);
-
-        $this->logEdit('SPPR', $sppr->id);
+        DB::transaction(function () use ($request, $sppr) {
+            $this->ensureSprAvailable($request->id_customer, $sppr->id_booking, $sppr->id, lock: true);
+            $total = $this->hitungTotal($request);
+    
+            $sppr->update([
+                'id_customer' => $request->id_customer,
+                'no_sppr' => $request->no_sppr,
+                'nama' => $request->nama,
+                'alamat' => $request->alamat,
+                'nik' => $request->nik,
+                'no_telp' => $request->no_telp,
+                'luas_bangunan' => $request->luas_bangunan,
+                'luas_tanah' => $request->luas_tanah,
+                'blok' => $request->blok,
+                'no' => $request->no,
+                'harga_jual' => $request->harga_jual,
+                'asumsi_plafon_kpr' => $request->asumsi_plafon_kpr,
+                'biaya_surat_surat' => $request->biaya_surat_surat,
+                'peningkatan_mutu' => $request->peningkatan_mutu,
+                'biaya_kelebihan_tanah' => $request->biaya_kelebihan_tanah,
+                'biaya_sudut' => $request->biaya_sudut,
+                'biaya_lain_lain' => $request->biaya_lain_lain,
+                'total_yang_harus_dibayar' => $total,
+                'jumlah_booking_fee' => $request->jumlah_booking_fee,
+                'cicilan_per_bulan' => $request->cicilan_per_bulan,
+                'id_marketing' => $request->id_marketing,
+                'penandatangan' => $request->penandatangan,
+                'keterangan' => $request->keterangan,
+                'agama' => $request->agama,
+                'pekerjaan' => $request->pekerjaan,
+                'promo' => $request->promo,
+                'perubahan_posisi' => $request->perubahan_posisi,
+                'keterangan_booking' => $request->keterangan_booking,
+                'nominal_dp' => $request->nominal_dp,
+                'keterangan_dp' => $request->keterangan_dp,
+                'nominal_biaya_posisi_unit' => $request->nominal_biaya_posisi_unit,
+                'keterangan_posisi_unit' => $request->keterangan_posisi_unit,
+                'nominal_biaya_kpr' => $request->nominal_biaya_kpr,
+                'keterangan_kpr' => $request->keterangan_kpr,
+                'nominal_blokir_angsuran' => $request->nominal_blokir_angsuran,
+                'keterangan_blokir_angsuran' => $request->keterangan_blokir_angsuran,
+                'nominal_biaya_materai' => $request->nominal_biaya_materai,
+                'keterangan_materai' => $request->keterangan_materai,
+                'nominal_biaya_buka_tabungan' => $request->nominal_biaya_buka_tabungan,
+                'keterangan_tabungan' => $request->keterangan_tabungan,
+                'keterangan_shm' => $request->keterangan_shm,
+                'type_luas_tanah' => $request->type_luas_tanah,
+                'id_lokasi' => $request->id_lokasi,
+                'tahun_pembangunan' => $request->tahun_pembangunan,
+                'id_rumah' => $request->id_rumah,
+                'uang_muka_user' => $request->uang_muka_user,
+                'sb_um' => $request->sb_um,
+            ]);
+    
+            $this->logEdit('SPPR', $sppr->id);
+        });
 
         return response()->json(['status' => 'success']);
     }
@@ -388,79 +435,64 @@ class SPPRController extends Controller
 
     public function cetak($id)
     {
-        $sppr = SPPR::with('customer.lokasi', 'customer.kavling', 'customer.pemasukans', 'customer.marketing', 'marketing')->findOrFail($id);
-        $customer = $sppr->customer;
-        $namaPerum = $customer->lokasi->nama_kavling ?? '-';
-        $lokasiPerum = $customer->lokasi->alamat ?? '-';
-
-        $templatePath = public_path('templates/template_sppr/template_sppr.docx');
-
-        if (!file_exists($templatePath)) {
-            abort(404, 'Template SPPR tidak ditemukan.');
-        }
-
-        $templateProcessor = new TemplateProcessor($templatePath);
-
-        $tanggalDoc = $sppr->created_at ? Carbon::parse($sppr->created_at) : Carbon::now();
-
-        $fmt = function ($val) {
-            return number_format((int) ($val ?? 0), 0, ',', '.');
-        };
-
-        $templateProcessor->setValues([
-            'tanggal'                    => $tanggalDoc->format('d'),
-            'bulan'                      => $tanggalDoc->locale('id')->isoFormat('MMMM'),
-            'tahun'                      => $tanggalDoc->format('Y'),
-            'hari'                       => $tanggalDoc->locale('id')->isoFormat('dddd'),
-            'nama_lengkap'               => $sppr->nama,
-            'nik'                        => $sppr->nik,
-            'alamat'                     => $sppr->alamat,
-            'agama'                      => $sppr->agama ?? '-',
-            'pekerjaan'                  => $sppr->pekerjaan ?? $customer->pekerjaan ?? '-',
-            'no_telp'                    => $sppr->no_telp,
-            'blok'                       => $sppr->blok,
-            'no_unit'                    => $sppr->no,
-            'luas_tanah'                 => (string) ($sppr->luas_tanah ?? 0),
-            'biaya_kelebihan_tanah'      => $fmt($sppr->biaya_kelebihan_tanah),
-            'promo'                      => $sppr->promo ?? '-',
-            'perubahan_posisi'           => $sppr->perubahan_posisi ?? '-',
-            'lokasi_perumahan'           => $namaPerum,
-            'nominal_booking'            => $fmt($sppr->jumlah_booking_fee),
-            'keterangan_booking'         => $sppr->keterangan_booking ?? '-',
-            'nominal_dp'                 => $fmt($sppr->nominal_dp),
-            'keterangan_dp'              => $sppr->keterangan_dp ?? '-',
-            'nominal_biaya_posisi_unit'  => $fmt($sppr->nominal_biaya_posisi_unit),
-            'keterangan_posisi_unit'     => $sppr->keterangan_posisi_unit ?? '-',
-            'nominal_biaya_kpr'          => $fmt($sppr->nominal_biaya_kpr),
-            'keterangan_kpr'             => $sppr->keterangan_kpr ?? '-',
-            'nominal_blokir_angsuran'    => $fmt($sppr->nominal_blokir_angsuran),
-            'keterangan_blokir_angsuran' => $sppr->keterangan_blokir_angsuran ?? '-',
-            'nominal_biaya_materai'      => $fmt($sppr->nominal_biaya_materai),
-            'keterangan_materai'         => $sppr->keterangan_materai ?? '-',
-            'nominal_biaya_buka_tabungan'=> $fmt($sppr->nominal_biaya_buka_tabungan),
-            'keterangan_tabungan'        => $sppr->keterangan_tabungan ?? '-',
-            'biaya_peningkatan_shm'      => $fmt($sppr->peningkatan_mutu),
-            'keterangan_shm'             => $sppr->keterangan_shm ?? '-',
-            'total_biaya'                => $fmt(
-                (int) $sppr->jumlah_booking_fee
-                + (int) $sppr->nominal_dp
-                + (int) $sppr->nominal_biaya_posisi_unit
-                + (int) $sppr->nominal_biaya_kpr
-                + (int) $sppr->nominal_blokir_angsuran
-                + (int) $sppr->nominal_biaya_materai
-                + (int) $sppr->nominal_biaya_buka_tabungan
-                + (int) $sppr->peningkatan_mutu
-                + 4000000
-            ),
-        ]);
-
-        $filename = 'SPPR_' . str_replace(' ', '_', $sppr->nama) . '.docx';
-        $tempFile = tempnam(sys_get_temp_dir(), 'sppr_');
-        $templateProcessor->saveAs($tempFile);
-
-        return response()->download($tempFile, $filename)->deleteFileAfterSend(true);
+        $sppr = SPPR::with(['customer.lokasi', 'booking.lokasi'])->findOrFail($id);
+        $namaPerumahan = LokasiKavling::find($sppr->id_lokasi)?->nama_kavling
+            ?? $sppr->customer?->lokasi?->nama_kavling ?? $sppr->booking?->lokasi?->nama_kavling ?? '-';
+        return view('admin.transaksi.sppr.cetak', compact('sppr', 'namaPerumahan'));
     }
 
+
+    public function word($id)
+    {
+        $sppr = SPPR::with(['customer.lokasi', 'booking.lokasi'])->findOrFail($id);
+        $tanggal = ($sppr->created_at ?? now())->locale('id');
+        $bulan = [1 => 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+        $template = new TemplateProcessor(resource_path('documents/spr-template.docx'));
+        $values = [
+            'no_sppr' => $sppr->no_sppr ?: '...../SPR-GAR3/' . $bulan[$tanggal->month] . '/' . $tanggal->year,
+            'nama' => $sppr->nama, 'alamat' => $sppr->alamat, 'no_telp' => $sppr->no_telp,
+            'perumahan' => LokasiKavling::find($sppr->id_lokasi)?->nama_kavling
+                ?? $sppr->customer?->lokasi?->nama_kavling ?? $sppr->booking?->lokasi?->nama_kavling ?? '-',
+            'type_luas_tanah' => $sppr->type_luas_tanah ?: $sppr->luas_bangunan . ' / ' . $sppr->luas_tanah . ' M²',
+            'blok_no' => trim($sppr->blok . ' / ' . $sppr->no, ' /'),
+            'tahun_pembangunan' => $sppr->tahun_pembangunan ?: $tanggal->year,
+            'id_rumah' => $sppr->id_rumah ?: '-',
+            'harga_jual' => \App\Support\SprMoney::format($sppr->harga_jual),
+            'uang_muka_user' => \App\Support\SprMoney::format($sppr->uang_muka_user ?? $sppr->nominal_dp),
+            'sb_um' => \App\Support\SprMoney::format($sppr->sb_um),
+            'plafon' => \App\Support\SprMoney::format($sppr->asumsi_plafon_kpr),
+            'tanggal' => 'Kendari, ' . $tanggal->isoFormat('D MMMM Y'),
+            'nama_ttd' => strtoupper($sppr->nama),
+        ];
+        foreach ($values as $key => $value) {
+            $template->setValue($key, htmlspecialchars((string) $value, ENT_XML1 | ENT_QUOTES, 'UTF-8'));
+        }
+        $path = $template->save();
+        return response()->download($path, 'SPR-' . $sppr->id . '.docx')->deleteFileAfterSend(true);
+    }
+
+    private function ensureSprAvailable($customerId, $bookingId = null, $exceptId = null, bool $lock = false): void
+    {
+        if ($lock) {
+            if ($customerId) {
+                Customer::whereKey($customerId)->lockForUpdate()->firstOrFail();
+            }
+            if ($bookingId) {
+                \App\Models\PengajuanHold::whereKey($bookingId)->lockForUpdate()->firstOrFail();
+            }
+        }
+        foreach (['id_customer' => $customerId, 'id_booking' => $bookingId] as $field => $value) {
+            if (!$value) {
+                continue;
+            }
+            $query = SPPR::where($field, $value)->when($exceptId, fn ($query) => $query->where('id', '<>', $exceptId));
+            if ($query->exists()) {
+                throw ValidationException::withMessages([
+                    $field => 'Customer ini sudah memiliki SPR. Hapus SPR yang ada terlebih dahulu sebelum membuat SPR baru.',
+                ]);
+            }
+        }
+    }
 
     private function hitungTotal(Request $request)
     {

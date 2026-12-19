@@ -308,6 +308,7 @@
                                 ? \App\Models\Menu::whereIn('id', $allowedMenuIds)->where('kategori', session('active_module'))
                                     ->orderBy('urutan')->orderBy('id')->get()
                                 : collect();
+                            $navigationMenus = $navigationMenus->reject(fn ($menu) => in_array($menu->route_name, config('navigation.hidden_routes', []), true));
                             $menus = $navigationMenus->where('id_parent', 0);
                             $groupNavigation = config('navigation.groups', []);
                             $routeNavigation = config('navigation.routes', []);

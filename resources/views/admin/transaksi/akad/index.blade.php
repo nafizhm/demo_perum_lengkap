@@ -17,6 +17,9 @@
                                 <div class="d-flex align-content-center justify-content-between">
                                     <h3 class="font-weight-bold text-lg">Data Akad</h3>
                                     <div class="d-flex align-items-center">
+                                        <a href="{{ route('akad.statistik') }}" class="btn btn-info btn-sm mr-2">
+                                            <i class="fas fa-chart-bar"></i> Statistik
+                                        </a>
                                         @if ($permissions['tambah'])
                                             <button class="btn btn-primary btn-sm" data-toggle="modal"
                                                 data-target="#modalForm"><i class="fas fa-plus"></i>

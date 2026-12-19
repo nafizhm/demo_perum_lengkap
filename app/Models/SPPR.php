@@ -52,9 +52,17 @@ class SPPR extends Model
         'nominal_biaya_buka_tabungan',
         'keterangan_tabungan',
         'keterangan_shm',
+        'type_luas_tanah',
+        'id_lokasi',
+        'tahun_pembangunan',
+        'id_rumah',
+        'uang_muka_user',
+        'sb_um',
     ];
 
     protected $casts = [
+        'uang_muka_user' => 'integer',
+        'sb_um' => 'integer',
         'luas_bangunan' => 'integer',
         'luas_tanah' => 'integer',
         'harga_jual' => 'integer',

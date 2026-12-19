@@ -17,7 +17,7 @@ class ModulController extends Controller
     {
         $request->session()->put('active_module', 'pengaturan');
 
-        return view('admin.modul.index');
+        return view('admin.pengaturan.dashboard');
     }
 
     public function masterData(Request $request)
@@ -45,7 +45,7 @@ class ModulController extends Controller
     {
         $request->session()->put('active_module', 'legalitas');
 
-        return view('admin.modul.index');
+        return view('admin.modul.dashboard', ['title' => 'Modul Legalitas']);
     }
 
     public function material(Request $request)
@@ -78,6 +78,6 @@ class ModulController extends Controller
     {
         $request->session()->put('active_module', 'laporan');
 
-        return view('admin.modul.index');
+        return view('admin.modul.dashboard', ['title' => 'Modul Laporan']);
     }
 }

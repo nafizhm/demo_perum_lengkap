@@ -11,6 +11,7 @@ use App\Traits\LogAktivitasTrait;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -48,9 +49,16 @@ class BerkasPengajuanController extends Controller
 
             return $table
                 ->addColumn('status_pengiriman', function ($row) {
-                    return $row->tanggal_penyerahan
+                    $status = $row->tanggal_penyerahan
                         ? '<span class="badge badge-success">Dikirim ke Bank</span><small class="d-block mt-1">' . e(\Carbon\Carbon::parse($row->tanggal_penyerahan)->format('d/m/Y')) . '<br>' . e($row->petugas_penerima) . '</small>'
                         : '<span class="badge badge-secondary">Belum Masuk Bank</span>';
+                    if ($row->bukti_tanda_terima) {
+                        $status .= '<div class="mt-2"><button type="button" class="btn btn-info btn-xs legal-preview" data-url="'
+                            . e(route('pengajuan-berkas.tanda-terima', $row->id)) . '" data-pdf="'
+                            . (strtolower(pathinfo($row->bukti_tanda_terima, PATHINFO_EXTENSION)) === 'pdf' ? '1' : '0')
+                            . '" data-title="Bukti Tanda Terima - ' . e($row->customer?->nama_lengkap ?? '') . '"><i class="fas fa-paperclip"></i> Tanda Terima</button></div>';
+                    }
+                    return $status;
                 })
                 ->addColumn('action', function ($row) use ($permissions): string {
                     $editUrl = route('pengajuan-berkas.edit', $row->id);
@@ -85,15 +93,49 @@ class BerkasPengajuanController extends Controller
             'petugas_penerima' => 'required|string|max:255',
             'id_bank_kpr' => 'required|integer|exists:bank_kpr,id',
             'catatan_bank' => 'nullable|string|max:5000',
+            'bukti_tanda_terima' => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:10240',
         ]);
-        DB::transaction(function () use ($id, $values) {
-            $record = PersyaratanLegal::lockForUpdate()->findOrFail($id);
-            abort_unless($record->customer, 422, 'Data pelanggan tidak ditemukan.');
-            $record->update($values);
-            app(\App\Services\BankHandover::class)->sync($record);
-            $this->logEdit('Penyerahan Berkas ke Bank', $id);
-        });
+        unset($values['bukti_tanda_terima']);
+        $newFile = null;
+        $oldFile = null;
+        try {
+            DB::transaction(function () use ($id, $values, $request, &$newFile, &$oldFile) {
+                $record = PersyaratanLegal::lockForUpdate()->findOrFail($id);
+                abort_unless($record->customer, 422, 'Data pelanggan tidak ditemukan.');
+                if ($request->hasFile('bukti_tanda_terima')) {
+                    $newFile = $request->file('bukti_tanda_terima')->store('legal-bank-receipts', 'local');
+                    abort_unless($newFile, 500, 'Lampiran gagal disimpan.');
+                    $oldFile = $record->bukti_tanda_terima;
+                    $values['bukti_tanda_terima'] = $newFile;
+                }
+                $record->update($values);
+                app(\App\Services\BankHandover::class)->sync($record);
+                $this->logEdit('Penyerahan Berkas ke Bank', $id);
+            });
+        } catch (\Throwable $error) {
+            if ($newFile) Storage::disk('local')->delete($newFile);
+            throw $error;
+        }
+        if ($oldFile) {
+            try {
+                Storage::disk('local')->delete($oldFile);
+            } catch (\Throwable $error) {
+                \Illuminate\Support\Facades\Log::warning('Lampiran tanda terima lama belum dapat dibersihkan.', ['id' => $id]);
+            }
+        }
         return response()->json(['status' => 'success', 'message' => 'Penyerahan berkas ke bank berhasil dicatat.']);
+    }
+
+    public function tandaTerima($id)
+    {
+        $menu = \App\Models\Menu::where('route_name', 'pengajuan-berkas.index')->value('id');
+        abort_unless($menu && \App\Models\HakAkses::where('id_user', auth()->id())->where('id_menu', $menu)
+            ->where('lihat', 1)->exists(), 403);
+        $record = PersyaratanLegal::findOrFail($id);
+        abort_unless($record->bukti_tanda_terima && Storage::disk('local')->exists($record->bukti_tanda_terima), 404);
+        return response()->file(Storage::disk('local')->path($record->bukti_tanda_terima), [
+            'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     public function edit($id)

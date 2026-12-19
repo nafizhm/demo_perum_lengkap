@@ -31,13 +31,14 @@
 <div class="modal fade" id="bankHandoverModal" tabindex="-1" aria-labelledby="bankHandoverTitle" data-backdrop="static">
     <div class="modal-dialog"><div class="modal-content">
         <div class="modal-header"><h5 class="modal-title" id="bankHandoverTitle">Penyerahan Berkas ke Bank</h5><button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button></div>
-        <form id="bankHandoverForm">
+        <form id="bankHandoverForm" enctype="multipart/form-data">
             @csrf
             <div class="modal-body">
                 <div class="form-group"><label for="tanggal_penyerahan">Tanggal Penyerahan</label><input type="date" id="tanggal_penyerahan" name="tanggal_penyerahan" class="form-control" required></div>
                 <div class="form-group"><label for="petugas_penerima">Petugas yang Menerima</label><input type="text" id="petugas_penerima" name="petugas_penerima" class="form-control" maxlength="255" placeholder="Nama petugas penerima di bank" required></div>
                 <div class="form-group"><label for="handover_bank">Nama Bank KPR</label><select id="handover_bank" name="id_bank_kpr" class="form-control" required><option value="">Pilih Bank KPR</option>@foreach ($bankKPRList as $bank)<option value="{{ $bank->id }}">{{ $bank->nama }}</option>@endforeach</select></div>
                 <div class="form-group"><label for="catatan_bank">Catatan</label><textarea id="catatan_bank" name="catatan_bank" class="form-control" rows="3" maxlength="5000" placeholder="Catatan penyerahan berkas ke bank"></textarea></div>
+                <div class="form-group"><label for="bukti_tanda_terima">Lampiran Bukti Tanda Terima</label><input type="file" id="bukti_tanda_terima" name="bukti_tanda_terima" class="form-control-file" accept=".pdf,.jpg,.jpeg,.png,.webp"><small class="text-muted">PDF, JPG, PNG atau WEBP, maksimal 10 MB. Kosongkan jika tidak mengganti lampiran.</small></div>
                 <div id="bankHandoverError" class="text-danger small" role="alert"></div>
             </div>
             <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button><button type="submit" id="bankHandoverSubmit" class="btn btn-primary">Simpan</button></div>
@@ -61,6 +62,7 @@ $(function () {
     });
     $('#filter_lokasi').select2({theme:'bootstrap4', width:'100%'}).on('change',function(){table.ajax.reload();});
     $(document).on('click', '.bank-handover', function () {
+        $('#bankHandoverForm')[0].reset();
         $('#bankHandoverForm').attr('action', $(this).attr('data-url'));
         $('#tanggal_penyerahan').val($(this).attr('data-date') || @json(now('Asia/Jakarta')->toDateString()));
         $('#petugas_penerima').val($(this).attr('data-officer') || '');
@@ -74,7 +76,7 @@ $(function () {
         event.preventDefault();
         $('#bankHandoverSubmit').prop('disabled', true).text('Menyimpan...');
         $('#bankHandoverError').empty();
-        $.post($(this).attr('action'), $(this).serialize()).done(function (response) {
+        $.ajax({url:$(this).attr('action'), method:'POST', data:new FormData(this), processData:false, contentType:false}).done(function (response) {
             $('#bankHandoverModal').modal('hide');
             table.ajax.reload(null, false);
             Swal.fire({icon:'success', title:'Berhasil', text:response.message, confirmButtonText:'OK'});
@@ -175,7 +177,7 @@ $(function () {
 $(function(){
     $(document).on('click','.legal-preview',function(event){
         event.preventDefault();
-        const url=$(this).attr('data-url'), isPdf=/\.pdf(?:\?|$)/i.test(url);
+        const url=$(this).attr('data-url'), isPdf=$(this).attr('data-pdf') === '1' || /\.pdf(?:\?|$)/i.test(url);
         $('#legalPreviewTitle').text($(this).attr('data-title') || 'Preview Berkas');
         $('#legalPreviewImage').toggle(!isPdf).attr('src',isPdf ? '' : url);
         $('#legalPreviewPdf').toggle(isPdf).attr('src',isPdf ? url+'#zoom=100' : '');

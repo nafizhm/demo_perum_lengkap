@@ -229,6 +229,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/sp3k/data', [AccBankController::class, 'getDataSp3k'])->name('sp3k.data');
 
         Route::resource('acc-bank', AccBankController::class);
+        Route::get('akad/statistik', [AkadController::class, 'statistik'])->name('akad.statistik');
         Route::resource('akad', AkadController::class);
         Route::post('akad/seleksi-customer/{id_akad}', [AkadController::class, 'seleksiCustomer'])->name('akad.seleksi-customer');
         Route::get('akad/seleksi-customer/hadir/{id_detail}', [AkadController::class, 'showHadir'])->name('akad.seleksi-customer.get-hadir');
@@ -265,6 +266,7 @@ Route::middleware(['auth'])->group(function () {
 
         Route::resource('sppr', SPPRController::class);
         Route::get('sppr/{id}/cetak', [SPPRController::class, 'cetak'])->name('sppr.cetak');
+        Route::get('sppr/{id}/word', [SPPRController::class, 'word'])->name('sppr.word');
         Route::get('sppr/get-customer-detail/{id}', [SPPRController::class, 'getCustomerDetail'])->name('sppr.get-customer-detail');
     });
 
@@ -295,6 +297,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('pengajuan-berkas/{id}/pdf', [BerkasPengajuanController::class, 'pdf'])->name('pengajuan-berkas.pdf');
         Route::post('pengajuan-berkas/{id}/kirim-bank', [BerkasPengajuanController::class, 'kirimBank'])->name('pengajuan-berkas.kirim-bank');
         Route::resource('pengajuan-berkas', BerkasPengajuanController::class);
+        Route::get('pengajuan-berkas/{id}/tanda-terima', [BerkasPengajuanController::class, 'tandaTerima'])->name('pengajuan-berkas.tanda-terima');
     });
 
     Route::prefix('admin/keuangan')->group(function () {
