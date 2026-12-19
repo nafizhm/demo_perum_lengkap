@@ -2,6 +2,7 @@
     $tanggal = $sppr->created_at ? \Carbon\Carbon::parse($sppr->created_at)->locale('id') : now()->locale('id');
     $rupiah = fn ($value) => \App\Support\SprMoney::format((int) $value);
     $bulanRomawi = [1 => 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+    $logo = \App\Models\PengaturanMedia::where('jenis_data', 'Logo Aplikasi')->where('stt_aktif', 1)->first();
 @endphp
 <!doctype html>
 <html lang="id">
@@ -41,7 +42,7 @@
     <div class="toolbar"><a href="{{ route('sppr.word', $sppr->id) }}">Unduh Word</a> &nbsp; <button type="button" onclick="window.print()">Cetak</button></div>
     <main class="paper">
         <header class="header">
-            <img src="{{ asset('images/spr/logo-putra-anugerah.png') }}" alt="Logo PT. Putra Anugerah Propertindo">
+            <img src="{{ asset('config_media/' . ($logo->nama_file ?? 'default.png')) }}" alt="Logo Aplikasi">
             <div class="company">PT. PUTRA ANUGERAH PROPERTINDO</div>
             <div class="address">JL. Dewi Sartika NO. 26 &nbsp;Kel . Abeli ,Kota Kendari , Sulawesi Tenggara, &nbsp;93234<br>putraanugerahpropertindo.pt@gmail.com Telp : ( 0401 ) 3085247 CP : 0819 -3541 - 9225</div>
         </header>

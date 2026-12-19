@@ -19,7 +19,7 @@ class SprFormPageTest extends TestCase
             'marketing_offline' => ['nama_marketing'],
             'lokasi_kavling' => ['nama_kavling'],
             'konfigurasi' => [],
-            'konfigurasi_media' => ['jenis_data', 'stt_aktif'],
+            'konfigurasi_media' => ['jenis_data', 'stt_aktif', 'nama_file'],
             'menu' => ['route_name', 'id_parent', 'urutan', 'kategori'],
             'hak_akses' => ['id_user', 'id_menu', 'lihat', 'tambah', 'edit', 'hapus'],
             'log_aktivitas_pengguna' => ['id_user', 'user_name', 'aktivitas'],
@@ -66,6 +66,7 @@ class SprFormPageTest extends TestCase
 
     public function test_form_save_keeps_validation_and_persists_updates(): void
     {
+        DB::table('konfigurasi_media')->insert(['jenis_data' => 'Logo Aplikasi', 'stt_aktif' => 1, 'nama_file' => 'logo-aplikasi.png']);
         $this->postJson(route('sppr.store'), [])->assertUnprocessable()->assertJsonValidationErrors('id_customer');
         $payload = [
             'id_customer' => 1, 'nama' => 'Pelanggan SPR', 'alamat' => 'Sukabumi', 'nik' => '123',
@@ -80,7 +81,7 @@ class SprFormPageTest extends TestCase
          $this->get(route('sppr.cetak', $id))->assertOk()
             ->assertSee('Green Anugerah Regency 3')->assertSee('36 / 91 M²')
             ->assertSee('KDI0410052025T001J114')->assertSee('Empat Juta Enam Ratus Lima Puluh Ribu Rupiah')
-            ->assertSee('Kendari,')->assertSee('images/spr/logo-putra-anugerah.png');
+            ->assertSee('Kendari,')->assertSee('config_media/logo-aplikasi.png');
         $payload['nama'] = 'Nama diperbarui';
         $this->putJson(route('sppr.update', $id), $payload)->assertOk();
         $this->assertDatabaseHas('sppr', ['id' => $id, 'nama' => 'Nama diperbarui', 'total_yang_harus_dibayar' => 5000000]);
