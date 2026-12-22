@@ -228,6 +228,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/wawancara/{id}/acc', [WawancaraController::class, 'acc'])->name('wawancara.acc');
         Route::get('/sp3k/data', [AccBankController::class, 'getDataSp3k'])->name('sp3k.data');
 
+        Route::get('acc-bank/arsip', [AccBankController::class, 'arsip'])->name('acc-bank.arsip');
         Route::resource('acc-bank', AccBankController::class);
         Route::get('akad/statistik', [AkadController::class, 'statistik'])->name('akad.statistik');
         Route::resource('akad', AkadController::class);

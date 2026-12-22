@@ -16,6 +16,7 @@
                             <div class="card-header p-3">
                                 <div class="d-flex align-content-center justify-content-between">
                                     <h3 class="font-weight-bold text-lg">Data Customer</h3>
+                                    <a href="{{ $isArchive ? route('acc-bank.arsip') : route('acc-bank.index') }}" class="btn btn-secondary btn-sm">{{ $isArchive ? 'Kembali ke Arsip SP3K' : 'Kembali ke SP3K' }}</a>
                                 </div>
                             </div>
                             <div class="card-body">
@@ -104,7 +105,12 @@
                                     <form action="{{ route('acc-bank.update', $sp3k->id) }}" method="POST" class="border rounded p-3 mb-3">
                                         @csrf
                                         @method('PUT')
-                                        <p class="font-weight-bold">No. SP3K: {{ $sp3k->no_sp3k }}</p>
+                                        <div class="d-flex justify-content-between align-items-center mb-3">
+                                            <span class="font-weight-bold">No. SP3K: {{ $sp3k->no_sp3k }}</span>
+                                            @if ($permissions['edit'])
+                                                <a href="{{ route('acc-bank.edit', $sp3k->id) }}" class="btn btn-outline-primary btn-sm">Edit Data SP3K</a>
+                                            @endif
+                                        </div>
                                         <div class="form-row align-items-end">
                                             <div class="form-group col-md-5">
                                                 <label for="angsuran-{{ $sp3k->id }}">Angsuran per Bulan (Rp)</label>

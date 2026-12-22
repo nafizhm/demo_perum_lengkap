@@ -15,10 +15,18 @@
                         <div class="card">
                             <div class="card-header p-3">
                                 <div class="d-flex align-content-center justify-content-between">
-                                    <h3 class="font-weight-bold text-lg">Data Acc Bank</h3>
+                                    <h3 class="font-weight-bold text-lg">{{ $isArchive ? 'Arsip SP3K — Sudah Akad' : 'Data Acc Bank' }}</h3>
+                                    @if ($isArchive)
+                                        <a href="{{ route('acc-bank.index') }}" class="btn btn-secondary btn-sm">Kembali ke SP3K</a>
+                                    @else
+                                        <a href="{{ route('acc-bank.arsip') }}" class="btn btn-info btn-sm"><i class="fas fa-archive"></i> Arsip SP3K</a>
+                                    @endif
                                 </div>
                             </div>
                             <div class="card-body">
+                                @if (session('success'))
+                                    <div class="alert alert-success">{{ session('success') }}</div>
+                                @endif
                                 <table class="table table-bordered w-100 small table-striped data-table">
                                     <thead>
                                         <tr>
@@ -48,7 +56,7 @@
 @push('scripts')
     <script>
         var permissions = @json($permissions);
-        var showActionColumn = (permissions['edit'] == 1 || permissions['hapus'] == 1);
+        var showActionColumn = @json($isArchive) || (permissions['edit'] == 1 || permissions['hapus'] == 1);
 
         $(function() {
             var table = $('.data-table').DataTable({
@@ -56,7 +64,7 @@
                 serverSide: false,
                 ordering: false,
                 responsive: true,
-                ajax: "{{ route('acc-bank.index') }}",
+                ajax: @json($isArchive ? route('acc-bank.arsip') : route('acc-bank.index')),
                 columns: [{
                         data: 'DT_RowIndex',
                         name: 'DT_RowIndex',
