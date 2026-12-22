@@ -23,7 +23,13 @@ class BankSubmissionTest extends TestCase
         });
         DB::table('wawancara')->insert(['id' => 1]);
         Route::post('/_test/bank-acc/{id}', [WawancaraController::class, 'simpanSp3k']);
-        $this->postJson('/_test/bank-acc/1')->assertUnprocessable()->assertJsonValidationErrors('tanggal_masuk_bank');
+        $this->postJson('/_test/bank-acc/1')->assertUnprocessable()
+            ->assertJsonValidationErrors('tanggal_masuk_bank')
+            ->assertJsonPath('errors.tanggal_masuk_bank.0', 'Berkas belum tercatat masuk bank. Catat penyerahan berkas melalui Monitoring Berkas Bank sebelum menyimpan SP3K.');
+
+        DB::table('wawancara')->where('id', 1)->update(['status' => 2]);
+        $this->postJson('/_test/bank-acc/1')->assertUnprocessable()
+            ->assertJsonPath('errors.tanggal_masuk_bank.0', 'Proses wawancara sudah tidak aktif. Muat ulang halaman untuk melihat status terbaru.');
     }
 
     public function test_acc_accepts_handover_without_receipt_and_validates_sp3k_fields(): void

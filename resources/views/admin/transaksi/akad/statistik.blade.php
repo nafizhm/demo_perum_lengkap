@@ -8,55 +8,46 @@
             <div class="container-fluid">
                 <div class="card">
                     <div class="card-header p-3 d-flex align-items-center justify-content-between">
-                        <h3 class="font-weight-bold text-lg mb-0">Statistik Customer Sudah Akad</h3>
+                        <h3 class="font-weight-bold text-lg mb-0">Data Akad</h3>
                         <a href="{{ route('akad.index') }}" class="btn btn-secondary btn-sm ml-auto">Kembali</a>
                     </div>
                     <div class="card-body">
                         <div class="table-responsive">
-                            <table id="table-statistik-akad" class="table table-bordered table-striped w-100">
+                            <table id="table-statistik-akad" class="table table-bordered text-center w-100">
                                 <thead>
                                     <tr>
-                                        <th>No.</th>
-                                        <th>Nama Customer</th>
-                                        <th>Lokasi Kavling + Kode Kavling</th>
-                                        <th>Jenis Pembelian dan Tanggal Akad</th>
-                                        <th>Total Harga</th>
-                                        <th>Sudah Terbayar</th>
-                                        <th>Sisa Bayar</th>
+                                        <th>NO</th>
+                                        <th>NAMA</th>
+                                        <th>LOKASI KAVLING</th>
+                                        <th>JENIS PEMBELIAN DAN TANGGAL AKAD</th>
+                                        <th>ANGSURAN PER BULAN</th>
+                                        <th>JANGKA WAKTU</th>
+                                        <th>SP3K</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @foreach ($customers as $customer)
-                                        <tr>
+                                        @php($sp3k = $customer->sp3kTerakhir)
+                                        <tr class="align-middle">
                                             <td class="text-center">{{ $loop->iteration }}</td>
                                             <td>{{ $customer->nama_lengkap }}</td>
                                             <td>{{ $customer->lokasi->nama_kavling ?? '-' }}<br>{{ $customer->kavling->kode_kavling ?? '-' }}</td>
                                             <td data-order="{{ $customer->tanggal_akad }}">
-                                                @php
-                                                    $badgeClass = match ($customer->jenis_pembelian) {
-                                                        'Pembelian Cash' => 'badge-success',
-                                                        'Cash Bertahap' => 'badge-primary',
-                                                        'KPR' => 'badge-danger',
-                                                        default => 'badge-secondary',
-                                                    };
-                                                @endphp
-                                                <span class="badge {{ $badgeClass }}">{{ $customer->jenis_pembelian ?? '-' }}</span><br>
-                                                {{ $customer->tanggal_akad ? \Carbon\Carbon::parse($customer->tanggal_akad)->locale('id')->translatedFormat('d F Y') : '-' }}
+                                                {{ $customer->tanggal_akad ? \Carbon\Carbon::parse($customer->tanggal_akad)->locale('id')->translatedFormat('d F Y') : '-' }}<br>
+                                                {{ $customer->jenis_pembelian ?? '-' }}
                                             </td>
-                                            <td class="text-right text-nowrap" data-order="{{ $customer->total_harga ?? 0 }}">Rp {{ number_format($customer->total_harga ?? 0, 0, ',', '.') }}</td>
-                                            <td class="text-right text-nowrap" data-order="{{ $customer->total_terbayar ?? 0 }}">Rp {{ number_format($customer->total_terbayar ?? 0, 0, ',', '.') }}</td>
-                                            <td class="text-right text-nowrap" data-order="{{ $customer->sisa_bayar }}">Rp {{ number_format($customer->sisa_bayar, 0, ',', '.') }}</td>
+                                            <td data-order="{{ $sp3k?->angsuran_per_bulan ?? -1 }}">{{ $sp3k?->angsuran_per_bulan !== null ? number_format($sp3k->angsuran_per_bulan, 0, ',', '.') : '-' }}</td>
+                                            <td data-order="{{ $sp3k?->tenor ?? -1 }}">{{ $sp3k?->tenor ? $sp3k->tenor . ' BULAN' : '-' }}</td>
+                                            <td>
+                                                @if ($sp3k?->lampiran)
+                                                    <a href="{{ asset('assets/SP3K/' . rawurlencode($sp3k->lampiran)) }}" target="_blank" rel="noopener">LIHAT SP3K/CETAK</a>
+                                                @else
+                                                    -
+                                                @endif
+                                            </td>
                                         </tr>
                                     @endforeach
                                 </tbody>
-                                <tfoot>
-                                    <tr>
-                                        <th colspan="4">Total Seluruh Customer</th>
-                                        <th class="text-right text-nowrap">Rp {{ number_format($customers->sum('total_harga'), 0, ',', '.') }}</th>
-                                        <th class="text-right text-nowrap">Rp {{ number_format($customers->sum('total_terbayar'), 0, ',', '.') }}</th>
-                                        <th class="text-right text-nowrap">Rp {{ number_format($customers->sum('sisa_bayar'), 0, ',', '.') }}</th>
-                                    </tr>
-                                </tfoot>
                             </table>
                         </div>
                     </div>
@@ -71,7 +62,11 @@
             $('#table-statistik-akad').DataTable({
                 order: [],
                 pageLength: 25,
-                columnDefs: [{ targets: 0, orderable: false, searchable: false }],
+                columnDefs: [
+                    { targets: 0, orderable: false, searchable: false },
+                    { targets: 6, orderable: false, searchable: false },
+                    { targets: '_all', className: 'align-middle' }
+                ],
                 language: { emptyTable: 'Belum ada customer yang sudah akad.' }
             }).on('draw.dt', function() {
                 var table = $(this).DataTable();

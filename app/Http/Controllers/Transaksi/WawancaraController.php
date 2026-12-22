@@ -254,12 +254,20 @@ class WawancaraController extends Controller
     public function simpanSp3k(Request $request, $id)
     {
         $submission = Wawancara::findOrFail($id);
-        if ((int) $submission->status !== 1 || ! $submission->tanggal_masuk_bank) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['tanggal_masuk_bank' => 'Berkas belum masuk bank atau proses sudah tidak aktif.']);
+        if ((int) $submission->status !== 1) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['tanggal_masuk_bank' => 'Proses wawancara sudah tidak aktif. Muat ulang halaman untuk melihat status terbaru.']);
         }
+        if (! $submission->tanggal_masuk_bank) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['tanggal_masuk_bank' => 'Berkas belum tercatat masuk bank. Catat penyerahan berkas melalui Monitoring Berkas Bank sebelum menyimpan SP3K.']);
+        }
+        $request->merge([
+            'tenor' => str_replace('.', '', (string) $request->input('tenor')),
+            'angsuran_per_bulan' => str_replace('.', '', (string) $request->input('angsuran_per_bulan')),
+        ]);
         $request->validate([
             'acc_plafon'      => 'required',
-            'tenor'           => 'required',
+            'tenor'           => 'required|integer|min:1',
+            'angsuran_per_bulan' => 'required|integer|min:1',
             'tgl_terbit_sp3k' => 'required',
             'no_sp3k'         => 'required',
             'id_notaris'      => 'required',
@@ -268,6 +276,7 @@ class WawancaraController extends Controller
         ], [
             'acc_plafon.required'      => 'Acc Plafon wajib diisi.',
             'tenor.required'           => 'Tenor wajib diisi.',
+            'angsuran_per_bulan.required' => 'Angsuran per bulan wajib diisi.',
             'tgl_terbit_sp3k.required' => 'Tanggal Terbit SP3K wajib diisi.',
             'no_sp3k.required'         => 'No SP3K wajib diisi.',
             'id_notaris.required'      => 'Notaris wajib diisi.',
@@ -298,6 +307,7 @@ class WawancaraController extends Controller
                 'id_bank_kpr'     => $wawancara->id_bank_kpr,
                 'acc_plafon'      => str_replace('.', '', $request->acc_plafon),
                 'tenor'           => str_replace('.', '', $request->tenor),
+                'angsuran_per_bulan' => $request->angsuran_per_bulan,
                 'id_notaris'      => $request->id_notaris,
                 'tgl_terbit_sp3k' => $tglTerbit,
                 'lampiran'        => $filename,

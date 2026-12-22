@@ -189,6 +189,11 @@
                     @csrf
                     <input type="hidden" id="id_wawancara" name="id_wawancara">
                     <div class="modal-body">
+                        <div id="sp3kErrors" class="alert alert-danger d-none" role="alert"></div>
+                        <div id="sp3kBankNotice" class="alert alert-warning d-none" role="alert">
+                            Berkas belum tercatat masuk bank. Catat penyerahan berkas terlebih dahulu sebelum menyimpan SP3K.
+                            <a id="sp3kBankLink" href="{{ route('wawancara.monitoring-bank') }}" class="alert-link">Catat Berkas Masuk Bank</a>
+                        </div>
 
                         <div class="form-group row">
                             <label class="col-sm-2 col-form-label">Customer</label>
@@ -213,17 +218,28 @@
                                         <span class="input-group-text">Rp.</span>
                                     </div>
                                     <input type="text" name="acc_plafon" id="acc_plafon"
-                                        class="form-control format-number">
+                                        class="form-control format-number" value="164.350.000">
                                 </div>
                             </div>
                             <label class="col-sm-2 col-form-label">Tenor</label>
                             <div class="col-sm-4">
                                 <div class="input-group">
                                     <input type="text" name="tenor" id="tenor"
-                                        class="form-control format-number">
+                                        class="form-control format-number" value="240">
                                     <div class="input-group-append">
-                                        <span class="input-group-text">Tahun</span>
+                                        <span class="input-group-text">Bulan</span>
                                     </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-group row">
+                            <label for="angsuran_per_bulan" class="col-sm-2 col-form-label">Angsuran per Bulan</label>
+                            <div class="col-sm-4">
+                                <div class="input-group">
+                                    <div class="input-group-prepend"><span class="input-group-text">Rp.</span></div>
+                                    <input type="text" inputmode="numeric" name="angsuran_per_bulan" id="angsuran_per_bulan"
+                                        class="form-control format-number" value="1.099.000" required>
                                 </div>
                             </div>
                         </div>
@@ -483,6 +499,11 @@
                     $('#id_wawancara').val(response.data.id);
                     $('#id_customer_acc').val(response.data.id_customer).trigger('change');
                     $('#id_bank_kpr_acc').val(response.data.id_bank_kpr).trigger('change');
+                    const belumMasukBank = !response.data.tanggal_masuk_bank;
+                    $('#sp3kBankNotice').toggleClass('d-none', !belumMasukBank);
+                    $('#sp3kBankLink').attr('href', @json(route('wawancara.monitoring-bank')) + '?nasabah=' + encodeURIComponent(response.data.id));
+                    $('#sp3kErrors').addClass('d-none').text('');
+                    $('#accBtn').prop('disabled', belumMasukBank);
 
                     $('#modalAcc').modal('show');
                 }
@@ -687,6 +708,7 @@
 
             $('.is-invalid').removeClass('is-invalid');
             $('.invalid-feedback').remove();
+            $('#sp3kErrors').addClass('d-none').text('');
 
             let formData = new FormData(this);
             formData.append('_method', method);
@@ -709,15 +731,19 @@
                     $('.data-table').DataTable().ajax.reload();
                 },
                 error: function(xhr) {
+                    const errors = (xhr.responseJSON && xhr.responseJSON.errors) || {};
+                    const messages = Object.values(errors).flat();
+                    const message = messages.length ? messages.join(' ') :
+                        (xhr.status === 419 ? 'Sesi telah berakhir. Muat ulang halaman dan coba lagi.' :
+                            'SP3K gagal disimpan. Silakan coba lagi.');
+                    $('#sp3kErrors').text(message).removeClass('d-none');
+                    toastr.error(message, "GAGAL!", {
+                        progressBar: true,
+                        timeOut: 7000,
+                        positionClass: "toast-top-right",
+                    });
                     if (xhr.status === 422) {
                         audio.play();
-                        toastr.error("Ada inputan yang salah!", "GAGAL!", {
-                            progressBar: true,
-                            timeOut: 3500,
-                            positionClass: "toast-bottom-right",
-                        });
-
-                        let errors = xhr.responseJSON.errors;
                         $.each(errors, function(key, val) {
                             let input = $('#' + key);
                             if (input.is('[type="file"]') && input.parent().hasClass('dropzone-wrapper')) {
@@ -736,10 +762,10 @@
                             }
                         });
 
-                        spinner.addClass('d-none');
-                        btnText.text('Simpan');
-                        submitBtn.prop('disabled', false);
                     }
+                    spinner.addClass('d-none');
+                    btnText.text('Simpan');
+                    submitBtn.prop('disabled', false);
                 }
             });
         });

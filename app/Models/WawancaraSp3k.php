@@ -15,6 +15,7 @@ class WawancaraSp3k extends Model
         'id_bank_kpr',
         'acc_plafon',
         'tenor',
+        'angsuran_per_bulan',
         'id_notaris',
         'tgl_terbit_sp3k',
         'no_sp3k',

@@ -114,6 +114,8 @@ class AccBankController extends Controller
 
     public function show(Request $request, $id)
     {
+        $request->attributes->set('permission_route', 'acc-bank.index');
+        $permissions = HakAksesController::getUserPermissions();
         $data = Wawancara::with('customer', 'customer.lokasi', 'customer.kavling')->findOrFail($id);
 
         if ($request->ajax()) {
@@ -162,7 +164,28 @@ class AccBankController extends Controller
                 ->make(true);
         }
 
-        return view('admin.transaksi.acc_bank.detail', compact('data'));
+        $sp3kRecords = WawancaraSp3k::where('id_wawancara', $id)->orderByDesc('id')->get();
+        return view('admin.transaksi.acc_bank.detail', compact('data', 'permissions', 'sp3kRecords'));
+    }
+
+    public function update(Request $request, $id)
+    {
+        $request->attributes->set('permission_route', 'acc-bank.index');
+        abort_unless(HakAksesController::getUserPermissions()['edit'], 403);
+        $request->merge([
+            'angsuran_per_bulan' => str_replace('.', '', (string) $request->input('angsuran_per_bulan')),
+            'tenor' => str_replace('.', '', (string) $request->input('tenor')),
+        ]);
+        $values = $request->validate([
+            'angsuran_per_bulan' => 'required|integer|min:1',
+            'tenor' => 'required|integer|min:1',
+        ]);
+        $sp3k = WawancaraSp3k::findOrFail($id);
+        $sp3k->update($values);
+        $this->logEdit('Angsuran dan Tenor SP3K', $sp3k->id);
+
+        return redirect()->route('acc-bank.show', $sp3k->id_wawancara)
+            ->with('success', 'Angsuran dan tenor SP3K berhasil disimpan.');
     }
 
     public function destroy($id)

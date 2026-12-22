@@ -93,6 +93,35 @@
                                     <tbody>
                                     </tbody>
                                 </table>
+                                @if (session('success'))
+                                    <div class="alert alert-success mt-3">{{ session('success') }}</div>
+                                @endif
+                                @if ($errors->any())
+                                    <div class="alert alert-danger mt-3">{{ $errors->first() }}</div>
+                                @endif
+                                <h5 class="font-weight-bold mt-4">Angsuran dan Tenor SP3K</h5>
+                                @foreach ($sp3kRecords as $sp3k)
+                                    <form action="{{ route('acc-bank.update', $sp3k->id) }}" method="POST" class="border rounded p-3 mb-3">
+                                        @csrf
+                                        @method('PUT')
+                                        <p class="font-weight-bold">No. SP3K: {{ $sp3k->no_sp3k }}</p>
+                                        <div class="form-row align-items-end">
+                                            <div class="form-group col-md-5">
+                                                <label for="angsuran-{{ $sp3k->id }}">Angsuran per Bulan (Rp)</label>
+                                                <input id="angsuran-{{ $sp3k->id }}" name="angsuran_per_bulan" type="number" min="1" step="1" required
+                                                    class="form-control" value="{{ $sp3k->angsuran_per_bulan }}" @readonly(!$permissions['edit'])>
+                                            </div>
+                                            <div class="form-group col-md-4">
+                                                <label for="tenor-{{ $sp3k->id }}">Tenor (Bulan)</label>
+                                                <input id="tenor-{{ $sp3k->id }}" name="tenor" type="number" min="1" step="1" required
+                                                    class="form-control" value="{{ $sp3k->tenor }}" @readonly(!$permissions['edit'])>
+                                            </div>
+                                            @if ($permissions['edit'])
+                                                <div class="form-group col-md-3"><button class="btn btn-primary" type="submit">Simpan</button></div>
+                                            @endif
+                                        </div>
+                                    </form>
+                                @endforeach
                             </div>
                         </div>
                     </div>

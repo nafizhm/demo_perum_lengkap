@@ -41,15 +41,20 @@ class AkadStatistikTest extends TestCase
             $table->integer('id_akad');
             $table->integer('status');
         });
-        Schema::create('pemasukan', function (Blueprint $table) {
+        Schema::create('wawancara', function (Blueprint $table) {
             $table->id();
             $table->integer('id_customer');
-            $table->decimal('nominal', 18, 2);
-            $table->string('keterangan')->nullable();
+        });
+        Schema::create('wawancara_sp3k', function (Blueprint $table) {
+            $table->id();
+            $table->integer('id_wawancara');
+            $table->integer('status');
+            $table->unsignedBigInteger('angsuran_per_bulan')->nullable();
+            $table->integer('tenor')->nullable();
         });
     }
 
-    public function test_completed_customers_are_unique_and_actual_payments_are_summed(): void
+    public function test_statistics_include_unique_completed_customers_with_latest_akad_and_sp3k(): void
     {
         foreach ([1, 2, 3, 4] as $id) {
             DB::table('customer')->insert(['id' => $id, 'nama_lengkap' => 'Customer ' . $id, 'total_harga' => 200000000]);
@@ -65,22 +70,18 @@ class AkadStatistikTest extends TestCase
             ['id_customer' => 3, 'id_akad' => 1, 'status' => 2],
             ['id_customer' => 4, 'id_akad' => 99, 'status' => 2],
         ]);
-        DB::table('pemasukan')->insert([
-            ['id_customer' => 1, 'nominal' => 10000000, 'keterangan' => null],
-            ['id_customer' => 1, 'nominal' => 150000000, 'keterangan' => 'Pencairan KPR'],
-            ['id_customer' => 1, 'nominal' => 5000000, 'keterangan' => 'Biaya ganti nama customer'],
+        DB::table('wawancara')->insert(['id' => 1, 'id_customer' => 1]);
+        DB::table('wawancara_sp3k')->insert([
+            ['id_wawancara' => 1, 'status' => 2, 'angsuran_per_bulan' => 900000, 'tenor' => 180],
+            ['id_wawancara' => 1, 'status' => 1, 'angsuran_per_bulan' => 1099000, 'tenor' => 240],
         ]);
 
         $customers = app(AkadController::class)->statistik()->getData()['customers'];
         $this->assertSame([1, 3], $customers->pluck('id')->all());
         $this->assertSame('2026-12-01', $customers[0]->tanggal_akad);
-        $this->assertEquals(160000000, $customers[0]->total_terbayar);
-        $this->assertEquals(40000000, $customers[0]->sisa_bayar);
-        $this->assertEquals(200000000, $customers[1]->sisa_bayar);
-
-        DB::table('pemasukan')->insert(['id_customer' => 1, 'nominal' => 50000000]);
-        $customers = app(AkadController::class)->statistik()->getData()['customers'];
-        $this->assertEquals(0, $customers[0]->sisa_bayar);
+        $this->assertEquals(1099000, $customers[0]->sp3kTerakhir->angsuran_per_bulan);
+        $this->assertEquals(240, $customers[0]->sp3kTerakhir->tenor);
+        $this->assertNull($customers[1]->sp3kTerakhir);
     }
 
     public function test_statistics_route_is_resolved_before_resource_show_and_requires_login(): void

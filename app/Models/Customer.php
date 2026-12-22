@@ -153,5 +153,13 @@ class Customer extends Model
         return $this->hasMany(Wawancara::class, 'id_customer');
     }
 
+    public function sp3kTerakhir()
+    {
+        return $this->hasOneThrough(WawancaraSp3k::class, Wawancara::class,
+            'id_customer', 'id_wawancara', 'id', 'id')
+            ->whereIn('wawancara_sp3k.status', [1, 2])
+            ->orderByDesc('wawancara_sp3k.id');
+    }
+
     public $timestamps = false;
 }

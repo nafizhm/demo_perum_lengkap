@@ -98,7 +98,7 @@ class AkadController extends Controller
 
     public function statistik()
     {
-        $customers = Customer::with(['lokasi', 'kavling'])
+        $customers = Customer::with(['lokasi', 'kavling', 'sp3kTerakhir'])
             ->whereHas('akadDetail', fn ($query) => $query->where('status', 2)->whereExists(
                 fn ($akad) => $akad->selectRaw('1')->from('akad')->whereColumn('akad.id', 'detail_akad.id_akad')
             ))
@@ -107,18 +107,9 @@ class AkadController extends Controller
                 ->selectRaw('MAX(akad.tgl_akad)')
                 ->where('detail_akad.status', 2)
                 ->whereColumn('detail_akad.id_customer', 'customer.id')])
-            ->withSum(['pemasukans as total_terbayar' => function ($query) {
-                $query->where(function ($payment) {
-                    $payment->whereNull('keterangan')->orWhere('keterangan', 'NOT LIKE', 'Biaya ganti nama%');
-                });
-            }], 'nominal')
             ->orderByDesc('tanggal_akad')
             ->orderBy('customer.id')
             ->get();
-
-        foreach ($customers as $customer) {
-            $customer->sisa_bayar = max(($customer->total_harga ?? 0) - ($customer->total_terbayar ?? 0), 0);
-        }
 
         return view('admin.transaksi.akad.statistik', compact('customers'));
     }
