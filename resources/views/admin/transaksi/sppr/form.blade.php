@@ -54,13 +54,21 @@
                 @endforeach
                 <hr>
                 <h6 class="font-weight-bold mb-3">Harga Pesanan</h6>
+                @php
+                    $hargaDefaults = [
+                        'harga_jual' => 173000000,
+                        'uang_muka_user' => 4650000,
+                        'sb_um' => 4000000,
+                        'asumsi_plafon_kpr' => 164350000,
+                    ];
+                @endphp
                 @foreach (['harga_jual' => 'Harga Jual', 'uang_muka_user' => 'Uang Muka User', 'sb_um' => 'Subsidi Bantuan Uang Muka (SBUM)', 'asumsi_plafon_kpr' => 'Nilai KPR ( Plafond )'] as $field => $label)
                     <div class="form-group row">
                         <label for="{{ $field }}" class="col-sm-3 col-form-label">{{ $label }}</label>
                         <div class="col-sm-8">
                             <div class="input-group">
                                 <div class="input-group-prepend"><span class="input-group-text">Rp</span></div>
-                                <input type="text" inputmode="numeric" name="{{ $field }}" id="{{ $field }}" class="form-control rupiah" required>
+                                <input type="text" inputmode="numeric" name="{{ $field }}" id="{{ $field }}" class="form-control rupiah" value="{{ $sppr ? '' : number_format($hargaDefaults[$field], 0, ',', '.') }}" required>
                             </div>
                         </div>
                     </div>
@@ -141,6 +149,9 @@
                 $('#nama, #alamat, #nik, #no_telp, #luas_bangunan, #luas_tanah, #blok, #no, #harga_jual, #biaya_surat_surat, #peningkatan_mutu').val('');
                 $('#total_yang_harus_dibayar, #cicilan_per_bulan, #asumsi_plafon_kpr, #biaya_kelebihan_tanah, #biaya_sudut, #biaya_lain_lain').val('');
                 $('#agama, #pekerjaan, #type_luas_tanah, #id_rumah, #uang_muka_user, #sb_um').val('');
+                $('#harga_jual, #uang_muka_user, #sb_um, #asumsi_plafon_kpr').each(function () {
+                    this.value = this.defaultValue;
+                });
                 $('#id_lokasi').val('').trigger('change');
                 $('#id_marketing').val('').trigger('change');
                 return;
